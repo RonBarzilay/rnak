@@ -184,9 +184,12 @@
     var position = 1;
     var autoTimer = null;
     var resumeTimer = null;
+    var settleTimer = null;
+    var resizeTimer = null;
     var drag = null;
-    var EASE = "transform 0.58s cubic-bezier(0.22, 1, 0.36, 1)";
-    var INTERVAL = 4800;
+    var dragFrame = null;
+    var EASE_MS = 600;
+    var INTERVAL = 3800;
 
     var firstClone = slides[0].cloneNode(true);
     var lastClone = slides[count - 1].cloneNode(true);
@@ -211,10 +214,19 @@
       return viewport.getBoundingClientRect().width || 1;
     }
 
+    function axis() {
+      return isRtl() ? 1 : -1;
+    }
+
     function setTransform(pos, offsetPx, animate) {
-      var x = -pos * width() + (offsetPx || 0);
-      track.style.transition = animate && !reduceMotion() ? EASE : "none";
-      track.style.transform = "translate3d(" + x + "px, 0, 0)";
+      var offset = offsetPx || 0;
+      var percent = axis() * pos * 100;
+      var value = offset
+        ? "translate3d(calc(" + percent + "% + " + offset + "px), 0, 0)"
+        : "translate3d(" + percent + "%, 0, 0)";
+      var useEase = Boolean(animate) && !reduceMotion();
+      track.classList.toggle("is-instant", !useEase);
+      track.style.transform = value;
     }
 
     function syncHeight() {
@@ -233,13 +245,10 @@
     }
 
     function settleClones() {
-      if (position === 0) {
-        position = count;
-        setTransform(position, 0, false);
-      } else if (position === count + 1) {
-        position = 1;
-        setTransform(position, 0, false);
-      }
+      if (position !== 0 && position !== count + 1) return;
+      position = position === 0 ? count : 1;
+      setTransform(position, 0, false);
+      void track.offsetWidth;
     }
 
     function syncUi() {
@@ -257,7 +266,16 @@
       });
     }
 
+    function armSettle() {
+      if (settleTimer) clearTimeout(settleTimer);
+      settleTimer = setTimeout(function () {
+        settleTimer = null;
+        settleClones();
+      }, EASE_MS + 50);
+    }
+
     function goTo(next, animate) {
+      if (position === 0 || position === count + 1) settleClones();
       if (next < 0) {
         position = 0;
         index = count - 1;
@@ -271,11 +289,16 @@
       var shouldAnimate = Boolean(animate) && !reduceMotion();
       setTransform(position, 0, shouldAnimate);
       syncUi();
-      if (!shouldAnimate) settleClones();
+      if (shouldAnimate) armSettle();
+      else settleClones();
     }
 
     track.addEventListener("transitionend", function (event) {
       if (event.target !== track || event.propertyName !== "transform") return;
+      if (settleTimer) {
+        clearTimeout(settleTimer);
+        settleTimer = null;
+      }
       settleClones();
     });
 
@@ -370,11 +393,20 @@
       }
       if (drag.axis !== "x") return;
       drag.lastX = event.clientX;
-      setTransform(position, dx, false);
+      if (dragFrame) return;
+      dragFrame = requestAnimationFrame(function () {
+        dragFrame = null;
+        if (!drag || drag.axis !== "x") return;
+        setTransform(position, drag.lastX - drag.startX, false);
+      });
     });
 
     function endDrag(event) {
       if (!drag || (event.pointerId && event.pointerId !== drag.id)) return;
+      if (dragFrame) {
+        cancelAnimationFrame(dragFrame);
+        dragFrame = null;
+      }
       var dx = drag.lastX - drag.startX;
       var wasSwipe = drag.axis === "x";
       viewport.classList.remove("is-dragging");
@@ -382,8 +414,9 @@
       drag = null;
       if (!wasSwipe) return;
       var threshold = Math.max(40, width() * 0.18);
-      if (dx < -threshold) goTo(index + 1, true);
-      else if (dx > threshold) goTo(index - 1, true);
+      var rtl = isRtl();
+      if (dx < -threshold) goTo(rtl ? index - 1 : index + 1, true);
+      else if (dx > threshold) goTo(rtl ? index + 1 : index - 1, true);
       else goTo(index, true);
       bumpAuto();
     }
@@ -425,8 +458,11 @@
     });
 
     window.addEventListener("resize", function () {
-      syncHeight();
-      setTransform(position, 0, false);
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () {
+        syncHeight();
+        setTransform(position, 0, false);
+      }, 50);
     });
 
     if (typeof motionQuery.addEventListener === "function") {
