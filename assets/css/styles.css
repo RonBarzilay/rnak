@@ -1294,14 +1294,20 @@ html[lang="he"] .issuer-chevron {
   font-size: 0.8rem;
   font-weight: 600;
   letter-spacing: -0.02em;
+  text-align: start;
 }
 
 .search-placeholder {
   position: absolute;
   inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
   color: rgba(235, 235, 245, 0.45);
+  text-align: start;
   white-space: nowrap;
   pointer-events: none;
+  overflow: hidden;
 }
 
 .search-typed {
@@ -1647,7 +1653,7 @@ html[lang="he"] .search-typed-he {
   }
 
   .search-placeholder {
-    animation: search-placeholder var(--search-demo) ease-in-out infinite;
+    animation: search-placeholder var(--search-demo) linear infinite;
   }
 
   html[lang="en"] .search-typed-en {
@@ -1738,9 +1744,18 @@ html[lang="he"] .search-typed-he {
 }
 
 @keyframes search-placeholder {
-  0%, 8% { opacity: 1; }
-  12%, 84% { opacity: 0; }
-  92%, 100% { opacity: 1; }
+  0%, 8% {
+    opacity: 1;
+    visibility: visible;
+  }
+  8.01%, 89.99% {
+    opacity: 0;
+    visibility: hidden;
+  }
+  90%, 100% {
+    opacity: 1;
+    visibility: visible;
+  }
 }
 
 @keyframes search-type-en {
